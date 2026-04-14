@@ -1,0 +1,277 @@
+============================================================
+Fix: Truncated Building Names
+============================================================
+Loaded 7,222 buildings
+Buildings with short names (<=8 chars): 262
+
+  [  1/262]  ID=68556    stored='53W53'           (unchanged)
+  [  2/262]  ID=82104    stored='One57'           (unchanged)
+  [  3/262]  ID=62130    stored='50 West'         (unchanged)
+  [  4/262]  ID=105710   stored='Sven'            (unchanged)
+  [  5/262]  ID=101412   stored='ARO'             (unchanged)
+  [  6/262]  ID=58996    stored='Sky'             (unchanged)
+  [  7/262]  ID=100840   stored='Tower 28'        (unchanged)
+  [  8/262]  ID=113437   stored='3Eleven'         (unchanged)
+  [  9/262]  ID=133837   stored='11 Hoyt'         (unchanged)
+  [ 10/262]  ID=30427    stored='The Epic'        (unchanged)
+  [ 11/262]  ID=58217    stored='Beatrice'        (unchanged)
+  [ 12/262]  ID=2168     stored='Tower 49'        (unchanged)
+  [ 13/262]  ID=26744    stored='555Ten'          (unchanged)
+  [ 14/262]  ID=15042    stored='The Hub'         (unchanged)
+  [ 15/262]  ID=106367   stored='The Set'         (unchanged)
+  [ 16/262]  ID=107661   stored='Ritz'            → 'Ritz-Carlton New York NoMad'
+  [ 17/262]  ID=7250     stored='Socony'          → 'Socony-Mobil Building'
+  [ 18/262]  ID=107048   stored='Türkevi'         (unchanged)
+  [ 19/262]  ID=3815     stored='Sherry'          → 'Sherry-Netherland Hotel'
+  [ 20/262]  ID=113438   stored='606W30'          (unchanged)
+  [ 21/262]  ID=35184    stored='Atelier'         (unchanged)
+  [ 22/262]  ID=59050    stored='Cassa NY'        (unchanged)
+  [ 23/262]  ID=17168    stored='ITT'             → 'ITT-American Building'
+  [ 24/262]  ID=4444     stored='43'              → '43-25 Hunter Street'
+  [ 25/262]  ID=17180    stored='Johns'           → 'Johns-Manville Building'
+  [ 26/262]  ID=3364     stored='Barclay'         → 'Barclay-Vesey Building'
+  [ 27/262]  ID=17171    stored='20 Pine'         (unchanged)
+  [ 28/262]  ID=12710    stored='Time'            → 'Time-Life Building'
+  [ 29/262]  ID=17201    stored='McGraw'          → 'McGraw-Hill Building'
+  [ 30/262]  ID=31920    stored='23'              → '23-01 42nd Road'
+  [ 31/262]  ID=17175    stored='135 W52'         (unchanged)
+  [ 32/262]  ID=34258    stored='The Link'        (unchanged)
+  [ 33/262]  ID=78785    stored='Aire'            (unchanged)
+  [ 34/262]  ID=30171    stored='75 Wall'         (unchanged)
+  [ 35/262]  ID=5955     stored='Capitol'         → 'Capitol-EMI Building'
+  [ 36/262]  ID=101332   stored='ALTA LIC'        (unchanged)
+  [ 37/262]  ID=1915     stored='Montague'        → 'Montague-Court Building'
+  [ 38/262]  ID=37260    stored='Tower 31'        (unchanged)
+  [ 39/262]  ID=36336    stored='Tower 45'        (unchanged)
+  [ 40/262]  ID=92799    stored='606W57'          (unchanged)
+  [ 41/262]  ID=147081   stored='2'               → '2-21 Malt Drive - East Tower'
+  [ 42/262]  ID=29488    stored='The MARC'        (unchanged)
+  [ 43/262]  ID=98859    stored='Linc LIC'        (unchanged)
+  [ 44/262]  ID=146782   stored='The 74'          (unchanged)
+  [ 45/262]  ID=141419   stored='Solari'          (unchanged)
+  [ 46/262]  ID=113310   stored='The Six'         (unchanged)
+  [ 47/262]  ID=42731    stored='Bard'            → 'Bard-Haven Tower III'
+  [ 48/262]  ID=42729    stored='Bard'            → 'Bard-Haven Tower II'
+  [ 49/262]  ID=42728    stored='Bard'            → 'Bard-Haven Tower I'
+  [ 50/262]  ID=73884    stored='Toren'           (unchanged)
+  [ 51/262]  ID=103417   stored='House 39'        (unchanged)
+  [ 52/262]  ID=35543    stored='Place 57'        (unchanged)
+  [ 53/262]  ID=108580   stored='The Kent'        (unchanged)
+  [ 54/262]  ID=147080   stored='2'               → '2-20 Malt Drive'
+  [ 55/262]  ID=106129   stored='44'              → '44-28 Purves Street'
+  [ 56/262]  ID=48454    stored='Tower 56'        (unchanged)
+  [ 57/262]  ID=56168    stored='NewYork'         → 'NewYork-Presbyterian Weill Cornell Medical Center'
+  [ 58/262]  ID=146652   stored='The Bold'        (unchanged)
+  [ 59/262]  ID=154807   stored='The Remi'        (unchanged)
+  [ 60/262]  ID=52526    stored='Ritz'            → 'Ritz-Carlton Central Park'
+  [ 61/262]  ID=141287   stored='57'              → '57-28 2nd Street'
+  [ 62/262]  ID=96451    stored='35 XV'           (unchanged)
+  [ 63/262]  ID=55216    stored='Azure'           (unchanged)
+  [ 64/262]  ID=41824    stored='Element'         (unchanged)
+  [ 65/262]  ID=99059    stored='461 Dean'        (unchanged)
+  [ 66/262]  ID=52524    stored='Ruppert'         → 'Ruppert-Yorkville Towers'
+  [ 67/262]  ID=146651   stored='Disney'          → 'Disney New York City'
+  [ 68/262]  ID=52249    stored='Co'              → 'Co-op City Apartments XXXV'
+  [ 69/262]  ID=52254    stored='Co'              → 'Co-op City Apartments XXV'
+  [ 70/262]  ID=52257    stored='Co'              → 'Co-op City Apartments XVIII'
+  [ 71/262]  ID=52259    stored='Co'              → 'Co-op City Apartments XIII'
+  [ 72/262]  ID=52246    stored='Co'              → 'Co-op City Apartments VIII'
+  [ 73/262]  ID=57382    stored='Colgate'         → 'Colgate-Palmolive Building'
+  [ 74/262]  ID=26506    stored='The Lara'        (unchanged)
+  [ 75/262]  ID=59049    stored='Halcyon'         (unchanged)
+  [ 76/262]  ID=105132   stored='The NOMA'        (unchanged)
+  [ 77/262]  ID=55468    stored='160'             → '160 - 170 Water Street'
+  [ 78/262]  ID=147082   stored='2'               → '2-21 Malt Drive - West Tower'
+  [ 79/262]  ID=52250    stored='Co'              → 'Co-op City Apartments XXXIV'
+  [ 80/262]  ID=52251    stored='Co'              → 'Co-op City Apartments XXXIII'
+  [ 81/262]  ID=52253    stored='Co'              → 'Co-op City Apartments XXIV'
+  [ 82/262]  ID=52252    stored='Co'              → 'Co-op City Apartments XXIII'
+  [ 83/262]  ID=52258    stored='Co'              → 'Co-op City Apartments XVII'
+  [ 84/262]  ID=52256    stored='Co'              → 'Co-op City Apartments XIX'
+  [ 85/262]  ID=52255    stored='Co'              → 'Co-op City Apartments XIV'
+  [ 86/262]  ID=52260    stored='Co'              → 'Co-op City Apartments XII'
+  [ 87/262]  ID=52247    stored='Co'              → 'Co-op City Apartments VII'
+  [ 88/262]  ID=52248    stored='Co'              → 'Co-op City Apartments VI'
+  [ 89/262]  ID=42       stored='Purves I'        (unchanged)
+  [ 90/262]  ID=48320    stored='Starrett'        → 'Starrett-Lehigh Building'
+  [ 91/262]  ID=52175    stored='Forté'           (unchanged)
+  [ 92/262]  ID=55553    stored='18'              → '18-22 East 48th Street'
+  [ 93/262]  ID=113429   stored='Hero LIC'        (unchanged)
+  [ 94/262]  ID=149002   stored='NOVA'            (unchanged)
+  [ 95/262]  ID=106701   stored='Inspir'          (unchanged)
+  [ 96/262]  ID=56763    stored='Westgate'        → 'Westgate New York City'
+  [ 97/262]  ID=58239    stored='Tower 39'        (unchanged)
+  [ 98/262]  ID=191213   stored='Westmark'        → 'Westmark - Tower B'
+  [ 99/262]  ID=187519   stored='PSAC II'         (unchanged)
+  [100/262]  ID=106400   stored='420'             → '420-430 Kent Avenue I'
+  ── checkpoint: 100 processed ──
+  [101/262]  ID=106402   stored='416'             → '416-420 Kent Tower C'
+  [102/262]  ID=106401   stored='416'             → '416-420 Kent Tower B'
+  [103/262]  ID=33232    stored='NYSE'            → 'NYSE - New York Stock Exchange Addition'
+  [104/262]  ID=141395   stored='Dock 72'         (unchanged)
+  [105/262]  ID=57783    stored='Lincoln'         → 'Lincoln-Amsterdam House Apartments'
+  [106/262]  ID=106378   stored='The Lane'        (unchanged)
+  [107/262]  ID=55990    stored='Co'              → 'Co-op City Apartments XXVIII'
+  [108/262]  ID=55991    stored='Co'              → 'Co-op City Apartments XXVII'
+  [109/262]  ID=55992    stored='Co'              → 'Co-op City Apartments XXVI'
+  [110/262]  ID=55989    stored='Co'              → 'Co-op City Apartments XXIX'
+  [111/262]  ID=55993    stored='Co'              → 'Co-op City Apartments XXI'
+  [112/262]  ID=55994    stored='Co'              → 'Co-op City Apartments XX'
+  [113/262]  ID=56037    stored='Co'              → 'Co-op City Apartments XI'
+  [114/262]  ID=56038    stored='Co'              → 'Co-op City Apartments X'
+  [115/262]  ID=55788    stored='Co'              → 'Co-op City Apartments V'
+  [116/262]  ID=55789    stored='Co'              → 'Co-op City Apartments IV'
+  [117/262]  ID=57365    stored='Encore'          (unchanged)
+  [118/262]  ID=113138   stored='BRIQ'            (unchanged)
+  [119/262]  ID=146643   stored='MoMA'            (unchanged)
+  [120/262]  ID=53857    stored='Loft 44'         (unchanged)
+  [121/262]  ID=155880   stored='The East'        (unchanged)
+  [122/262]  ID=151155   stored='Arloparc'        (unchanged)
+  [123/262]  ID=32199    stored='38'              → '38-44 West 36th Street'
+  [124/262]  ID=82225    stored='Georgica'        (unchanged)
+  [125/262]  ID=68530    stored='Ten'             → 'Ten-Eyck-Troughton Residence'
+  [126/262]  ID=64796    stored='Broadway'        → 'Broadway - Maiden Lane Building'
+  [127/262]  ID=149049   stored='The Cove'        (unchanged)
+  [128/262]  ID=146655   stored='SKY 3'           → 'SKY 3 - Tower 3'
+  [129/262]  ID=146653   stored='SKY 3'           → 'SKY 3 - Tower 2'
+  [130/262]  ID=146654   stored='SKY 3'           → 'SKY 3 - Tower 1'
+  [131/262]  ID=55791    stored='Co'              → 'Co-op City Apartments XXXII'
+  [132/262]  ID=55792    stored='Co'              → 'Co-op City Apartments XXXI'
+  [133/262]  ID=55786    stored='Co'              → 'Co-op City Apartments XXX'
+  [134/262]  ID=56034    stored='Co'              → 'Co-op City Apartments XXII'
+  [135/262]  ID=56033    stored='Co'              → 'Co-op City Apartments XVI'
+  [136/262]  ID=56036    stored='Co'              → 'Co-op City Apartments XV'
+  [137/262]  ID=55787    stored='Co'              → 'Co-op City Apartments IX'
+  [138/262]  ID=55790    stored='Co'              → 'Co-op City Apartments III'
+  [139/262]  ID=55793    stored='Co'              → 'Co-op City Apartments II'
+  [140/262]  ID=56032    stored='Co'              → 'Co-op City Apartments I'
+  [141/262]  ID=65062    stored='McGraw'          → 'McGraw-Hill Company Building'
+  [142/262]  ID=5219     stored='38 Sixth'        (unchanged)
+  [143/262]  ID=58107    stored='Lind'            → 'Lind-Ric Apartments'
+  [144/262]  ID=191212   stored='Westmark'        → 'Westmark - Tower A'
+  [145/262]  ID=56086    stored='Skyview'         → 'Skyview-On-The-Hudson III'
+  [146/262]  ID=56087    stored='Skyview'         → 'Skyview-On-The-Hudson II'
+  [147/262]  ID=56088    stored='Skyview'         → 'Skyview-On-The-Hudson I'
+  [148/262]  ID=70099    stored='Linden78'        (unchanged)
+  [149/262]  ID=56051    stored='Chelsea'         → 'Chelsea-Elliot Houses II'
+  [150/262]  ID=56050    stored='Chelsea'         → 'Chelsea-Elliot Houses I'
+  ── checkpoint: 150 processed ──
+  [151/262]  ID=29956    stored='The Opus'        (unchanged)
+  [152/262]  ID=106846   stored='The Alyn'        (unchanged)
+  [153/262]  ID=55160    stored='2forty'          (unchanged)
+  [154/262]  ID=64899    stored='Maltz'           → 'Maltz-Franklin Building'
+  [155/262]  ID=99192    stored='52E4'            (unchanged)
+  [156/262]  ID=62722    stored='Reade57'         (unchanged)
+  [157/262]  ID=11113    stored='NYSE'            → 'NYSE - New York Stock Exchange'
+  [158/262]  ID=65050    stored='Tempo'           (unchanged)
+  [159/262]  ID=101202   stored='325 Kent'        (unchanged)
+  [160/262]  ID=155784   stored='Longview'        (unchanged)
+  [161/262]  ID=67160    stored='80'              → '80-02 Kew Gardens Road'
+  [162/262]  ID=70225    stored='The View'        (unchanged)
+  [163/262]  ID=62628    stored='136'             → '136-20 39th Avenue'
+  [164/262]  ID=155353   stored='The Welz'        (unchanged)
+  [165/262]  ID=64889    stored='The Omni'        (unchanged)
+  [166/262]  ID=141423   stored='28&7'            (unchanged)
+  [167/262]  ID=60589    stored='The Vaux'        (unchanged)
+  [168/262]  ID=69033    stored='Hotel QT'        (unchanged)
+  [169/262]  ID=194625   stored='87'              → '87-89 Fifth Avenue'
+  [170/262]  ID=54999    stored='Drew'            → 'Drew-Hamilton Houses V'
+  [171/262]  ID=55001    stored='Drew'            → 'Drew-Hamilton Houses IV'
+  [172/262]  ID=54998    stored='Drew'            → 'Drew-Hamilton Houses III'
+  [173/262]  ID=54997    stored='Drew'            → 'Drew-Hamilton Houses II'
+  [174/262]  ID=54996    stored='Drew'            → 'Drew-Hamilton Houses I'
+  [175/262]  ID=70178    stored='Westerly'        (unchanged)
+  [176/262]  ID=14849    stored='200E79'          (unchanged)
+  [177/262]  ID=67445    stored='Park 23'         (unchanged)
+  [178/262]  ID=67248    stored='975 Park'        (unchanged)
+  [179/262]  ID=67133    stored='898 Park'        (unchanged)
+  [180/262]  ID=67135    stored='891 Park'        (unchanged)
+  [181/262]  ID=70149    stored='Tri'             → 'Tri-Faith House'
+  [182/262]  ID=68248    stored='7'               → '7-9 West 30th Street'
+  [183/262]  ID=150469   stored='Vere'            (unchanged)
+  [184/262]  ID=189409   stored='365 Bond'        (unchanged)
+  [185/262]  ID=35671    stored='NewYork'         → 'NewYork-Presbyterian Lower Manhattan Hospital'
+  [186/262]  ID=94675    stored='Sloan'           → 'Sloan-Kettering Institute for Cancer Research'
+  [187/262]  ID=10757    stored='The Tate'        (unchanged)
+  [188/262]  ID=67028    stored='Bayard'          → 'Bayard-Condict Building'
+  [189/262]  ID=150530   stored='26'              → '26-14 Jackson Avenue'
+  [190/262]  ID=64794    stored='Broadway'        → 'Broadway-Franklin Building'
+  [191/262]  ID=64420    stored='29'              → '29-28 41st Avenue'
+  [192/262]  ID=189401   stored='Parlour'         (unchanged)
+  [193/262]  ID=70092    stored='Vesta 24'        (unchanged)
+  [194/262]  ID=186579   stored='Stanhill'        (unchanged)
+  [195/262]  ID=149005   stored='42'              → '42-62 Hunter Street'
+  [196/262]  ID=99197    stored='2 Cooper'        (unchanged)
+  [197/262]  ID=66104    stored='La Rive'         (unchanged)
+  [198/262]  ID=89761    stored='One York'        (unchanged)
+  [199/262]  ID=189419   stored='542'             → '542-546 Atlantic Avenue'
+  [200/262]  ID=67346    stored='Parc 77'         (unchanged)
+  [201/262]  ID=99366    stored='La Celia'        (unchanged)
+  [202/262]  ID=182640   stored='Cirrus'          (unchanged)
+  [203/262]  ID=191105   stored='Centric'         (unchanged)
+  [204/262]  ID=150747   stored='45'              → '45-57 Davis Street'
+  [205/262]  ID=59877    stored='View 59'         (unchanged)
+  [206/262]  ID=103983   stored='Tower 21'        (unchanged)
+  [207/262]  ID=63023    stored='m127'            (unchanged)
+  [208/262]  ID=68975    stored='The Parc'        (unchanged)
+  [209/262]  ID=60923    stored='Chelsea'         → 'Chelsea-Elliot Houses Addition'
+  [210/262]  ID=189398   stored='The Elan'        (unchanged)
+  [211/262]  ID=61347    stored='Penn'            → 'Penn-Wortman Houses'
+  [212/262]  ID=194592   stored='91'              → '91-93 Fifth Avenue'
+  [213/262]  ID=178713   stored='1E52'            (unchanged)
+  [214/262]  ID=154449   stored='Galerie'         (unchanged)
+  [215/262]  ID=185495   stored='Via Vyse'        (unchanged)
+  [216/262]  ID=99383    stored='The Lee'         (unchanged)
+  [217/262]  ID=90840    stored='Apex'            (unchanged)
+  [218/262]  ID=17934    stored='Mantena'         (unchanged)
+  [219/262]  ID=62679    stored='132'             → '132-54 Pople Avenue'
+  [220/262]  ID=70017    stored='The York'        (unchanged)
+  [221/262]  ID=94639    stored='Z Hotel'         (unchanged)
+  [222/262]  ID=35521    stored='Luminous'        (unchanged)
+  [223/262]  ID=65052    stored='Marien'          → 'Marien-Heim Tower'
+  [224/262]  ID=69999    stored='Vesta 17'        (unchanged)
+  [225/262]  ID=188974   stored='Tapestry'        (unchanged)
+  [226/262]  ID=68342    stored='60 Bay'          (unchanged)
+  [227/262]  ID=68965    stored='Hester'          → 'Hester-Allen Houses'
+  [228/262]  ID=54915    stored='Soha 118'        (unchanged)
+  [229/262]  ID=68182    stored='Chez 66'         (unchanged)
+  [230/262]  ID=189451   stored='Bentyn'          (unchanged)
+  [231/262]  ID=151321   stored='42'              → '42-22 Crescent Street'
+  [232/262]  ID=31361    stored='The Opal'        (unchanged)
+  [233/262]  ID=106380   stored='72'              → '72-01 Queens Boulevard'
+  [234/262]  ID=55015    stored='The Soma'        (unchanged)
+  [235/262]  ID=62183    stored='Taylor'          → 'Taylor-Wythe Houses II'
+  [236/262]  ID=62181    stored='Taylor'          → 'Taylor-Wythe Houses 5'
+  [237/262]  ID=67353    stored='Montreux'        (unchanged)
+  [238/262]  ID=23458    stored='Oceana 8'        (unchanged)
+  [239/262]  ID=9013     stored='Oceana 7'        (unchanged)
+  [240/262]  ID=36628    stored='Cyclone'         (unchanged)
+  [241/262]  ID=35364    stored='643'             → '643-647 Cauldwell Avenue'
+  [242/262]  ID=55159    stored='86'              → '86-05 Queens Boulevard'
+  [243/262]  ID=35366    stored='1765'            → '1765-1767 Davidson Avenue'
+  [244/262]  ID=35365    stored='349'             → '349-359 Lenox Avenue'
+  [245/262]  ID=50892    stored='Compton'         → 'Compton-Goethals Hall'
+  [246/262]  ID=141396   stored='Olympia'         (unchanged)
+  [247/262]  ID=141391   stored='The Axel'        (unchanged)
+  [248/262]  ID=154415   stored='Stamford'        (unchanged)
+  [249/262]  ID=156549   stored='The Kira'        (unchanged)
+  [250/262]  ID=141425   stored='Maverick'        (unchanged)
+  [251/262]  ID=106488   stored='Vitreny'         (unchanged)
+  [252/262]  ID=158573   stored='Isis'            (unchanged)
+  [253/262]  ID=154397   stored='HUBB125'         (unchanged)
+  [254/262]  ID=154439   stored='Pattern'         (unchanged)
+  [255/262]  ID=192246   stored='Caesura'         (unchanged)
+  [256/262]  ID=35449    stored='902'             → '902-908 Bedford Avenue'
+  [257/262]  ID=35520    stored='95'              → '95-101 Lexington Avenue'
+  [258/262]  ID=37898    stored='7'               → '7-11 West 131st Street'
+  [259/262]  ID=36114    stored='Aria'            (unchanged)
+  [260/262]  ID=35611    stored='64'              → '64-01 Grand Avenue'
+  [261/262]  ID=77062    stored="Lundy's"         (unchanged)
+  [262/262]  ID=4165     stored='Bronx'           → 'Bronx-Whitestone Bridge'
+
+============================================================
+  Names updated  : 125
+  Unchanged      : 137
+  Failures       : 0
+  Output         : /Users/francisryansantos/nyc_buildings/nyc_skyscraperpage_buildings.csv
+============================================================
