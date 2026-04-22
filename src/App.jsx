@@ -1,23 +1,24 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import Papa from "papaparse";
 import csvUrl from "./data/nyc_skyscraperpage_buildings.csv?url";
 
 const COLORS = {
-  background: "#2a2d32",
-  surface: "#32363c",
-  border: "rgba(255, 255, 255, 0.06)",
-  borderHover: "rgba(255, 255, 255, 0.1)",
-  primary: "#6ba4d4",
-  secondary: "#c9a87a",
-  tertiary: "#8fb5a3",
-  mutedData: "#4e504c",
-  textPrimary: "#e0ddd6",
-  textSecondary: "#a09888",
-  textMuted: "#8a8880",
-  textDim: "#6b6a64",
-  textFaintest: "#504e48",
-  accentGlow: "rgba(107, 164, 212, 0.35)",
-  accentBg: "rgba(107, 164, 212, 0.10)",
+  background: "#f4f0e8",
+  surface: "#fbf9f4",
+  surfaceAlt: "#f0ece4",
+  ink: "#1d2328",
+  body: "#3e4b54",
+  muted: "#68747c",
+  faint: "#97a0a5",
+  rule: "rgba(29, 35, 40, 0.14)",
+  ruleStrong: "rgba(29, 35, 40, 0.24)",
+  transitBlue: "#37729a",
+  slateBlue: "#5f89a3",
+  concrete: "#aebec7",
+  residential: "#8fb6d6",
+  brick: "#b5643a",
+  ochre: "#b48a3b",
+  softBlue: "rgba(55, 114, 154, 0.08)",
 };
 
 const DECADES = [
@@ -40,18 +41,21 @@ const DECADES = [
 const ERA_FILTERS = ["All", ...DECADES];
 const USE_FILTERS = ["All", "Office", "Residential"];
 const PAGE_SIZE = 50;
+const ARCHITECT_ROW_HEIGHT = 44;
+const ARCHITECT_LIST_HEIGHT = 360;
+const ARCHITECT_OVERSCAN = 8;
 
 const FLOOR_TIERS = [
-  { key: "<15", label: "<15", color: "#c9a87a", matches: (floors) => floors < 15 },
-  { key: "15-29", label: "15-29", color: "#8fb5a3", matches: (floors) => floors >= 15 && floors < 30 },
-  { key: "30-49", label: "30-49", color: "#7ea4c4", matches: (floors) => floors >= 30 && floors < 50 },
-  { key: "50+", label: "50+", color: "#52708a", matches: (floors) => floors >= 50 },
+  { key: "<15", label: "<15", color: "#aab3bc", matches: (floors) => floors < 15 },
+  { key: "15-29", label: "15-29", color: "#c3b29c", matches: (floors) => floors >= 15 && floors < 30 },
+  { key: "30-49", label: "30-49", color: "#7ea0b6", matches: (floors) => floors >= 30 && floors < 50 },
+  { key: "50+", label: "50+", color: "#2f5f86", matches: (floors) => floors >= 50 },
 ];
 
 const USE_COLORS = {
-  Office: COLORS.primary,
-  Residential: COLORS.tertiary,
-  Other: COLORS.secondary,
+  Office: COLORS.transitBlue,
+  Residential: COLORS.residential,
+  Other: COLORS.concrete,
 };
 
 const SORT_OPTIONS = {
@@ -168,8 +172,8 @@ function App() {
   const [activeSection, setActiveSection] = useState("timeline");
   const [selectedDecade, setSelectedDecade] = useState(DECADES[DECADES.length - 1]);
   const [architectSearch, setArchitectSearch] = useState("");
+  const [architectScrollTop, setArchitectScrollTop] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
-  const [hoveredAvgDecade, setHoveredAvgDecade] = useState("");
   const [hoveredFloorSegment, setHoveredFloorSegment] = useState(null);
 
   const timelineRef = useRef(null);
@@ -238,59 +242,95 @@ function App() {
     return () => observer.disconnect();
   }, [loading, error]);
 
-  const timelineData = useMemo(() => {
-    return DECADES.map((decade) => {
-      const items = rows.filter((row) => row.decade === decade && row.year != null);
+  const indexedData = useMemo(() => {
+    const rowsByDecade = new Map(DECADES.map((decade) => [decade, []]));
+    const decadeArchitectCounts = new Map(DECADES.map((decade) => [decade, new Map()]));
+    const architectGroups = new Map();
+
+    rows.forEach((row) => {
+      if (row.decade && row.year != null) {
+        rowsByDecade.get(row.decade)?.push(row);
+      }
+
+      if (row.architect && row.year != null) {
+        const current = architectGroups.get(row.architect) || {
+          architect: row.architect,
+          count: 0,
+          minYear: row.year,
+          maxYear: row.year,
+          decades: {},
+          usesByDecade: {},
+        };
+
+        current.count += 1;
+        current.minYear = Math.min(current.minYear, row.year);
+        current.maxYear = Math.max(current.maxYear, row.year);
+        current.decades[row.decade] = (current.decades[row.decade] || 0) + 1;
+
+        if (!current.usesByDecade[row.decade]) {
+          current.usesByDecade[row.decade] = {
+            Office: 0,
+            Residential: 0,
+            Other: 0,
+          };
+        }
+        current.usesByDecade[row.decade][row.primaryUse] += 1;
+        architectGroups.set(row.architect, current);
+
+        const decadeMap = decadeArchitectCounts.get(row.decade);
+        if (decadeMap) {
+          decadeMap.set(row.architect, (decadeMap.get(row.architect) || 0) + 1);
+        }
+      }
+    });
+
+    const timeline = DECADES.map((decade) => {
+      const items = rowsByDecade.get(decade) || [];
       const total = items.length;
+      const uses = {
+        Office: 0,
+        Residential: 0,
+        Other: 0,
+      };
+      const floorCounts = Object.fromEntries(FLOOR_TIERS.map((tier) => [tier.key, 0]));
+
+      items.forEach((row) => {
+        uses[row.primaryUse] += 1;
+        FLOOR_TIERS.forEach((tier) => {
+          if (row.floors != null && tier.matches(row.floors)) {
+            floorCounts[tier.key] += 1;
+          }
+        });
+      });
 
       return {
         decade,
         total,
-        uses: {
-          Office: items.filter((row) => row.primaryUse === "Office").length,
-          Residential: items.filter((row) => row.primaryUse === "Residential").length,
-          Other: items.filter((row) => row.primaryUse === "Other").length,
-        },
+        uses,
         floorTiers: FLOOR_TIERS.map((tier) => ({
           ...tier,
-          count: items.filter((row) => row.floors != null && tier.matches(row.floors)).length,
+          count: floorCounts[tier.key],
         })),
       };
     });
+
+    const architectStatsValue = [...architectGroups.values()].sort((a, b) => b.count - a.count);
+
+    return {
+      timelineData: timeline,
+      architectStats: architectStatsValue,
+      architectStatsByName: new Map(architectStatsValue.map((item) => [item.architect, item])),
+      decadeArchitectCounts,
+    };
   }, [rows]);
+
+  const { timelineData, architectStats, architectStatsByName, decadeArchitectCounts } = indexedData;
 
   const timelineMax = 1200;
-
-  const timelineTicks = useMemo(() => {
-    return [0, 0.25, 0.5, 0.75, 1].map((ratio) => Math.round(timelineMax * ratio));
-  }, [timelineMax]);
-
-  const architectStats = useMemo(() => {
-    const grouped = rows
-      .filter((row) => row.architect && row.year != null)
-      .reduce((acc, row) => {
-        const current = acc.get(row.architect) || {
-          architect: row.architect,
-          count: 0,
-          years: [],
-          decades: {},
-        };
-
-        current.count += 1;
-        current.years.push(row.year);
-        current.decades[row.decade] = (current.decades[row.decade] || 0) + 1;
-        acc.set(row.architect, current);
-        return acc;
-      }, new Map());
-
-    return [...grouped.values()]
-      .map((item) => ({
-        ...item,
-        minYear: Math.min(...item.years),
-        maxYear: Math.max(...item.years),
-      }))
-      .sort((a, b) => b.count - a.count);
-  }, [rows]);
+  const timelineTicks = useMemo(
+    () => [0, 0.25, 0.5, 0.75, 1].map((ratio) => Math.round(timelineMax * ratio)),
+    [],
+  );
 
   const architectStatsFiltered = useMemo(() => {
     const query = architectSearch.trim().toLowerCase();
@@ -305,141 +345,61 @@ function App() {
     [architectStatsFiltered],
   );
 
-  const avgFloorsByDecade = useMemo(() => {
-    return DECADES.map((decade) => {
-      const items = rows.filter((row) => row.decade === decade && row.floors != null);
-      const avgFloors = items.length
-        ? items.reduce((sum, row) => sum + row.floors, 0) / items.length
-        : 0;
+  const architectListWindow = useMemo(() => {
+    const total = architectStatsFiltered.length;
+    const visibleCount = Math.ceil(ARCHITECT_LIST_HEIGHT / ARCHITECT_ROW_HEIGHT);
+    const start = Math.max(0, Math.floor(architectScrollTop / ARCHITECT_ROW_HEIGHT) - ARCHITECT_OVERSCAN);
+    const end = Math.min(total, start + visibleCount + ARCHITECT_OVERSCAN * 2);
 
-      return {
-        decade,
-        avgFloors,
-      };
-    });
-  }, [rows]);
-
-  const avgFloorsMax = useMemo(() => {
-    const value = Math.max(...avgFloorsByDecade.map((item) => item.avgFloors), 1);
-    return Math.ceil(value / 10) * 10;
-  }, [avgFloorsByDecade]);
-
-  const avgFloorsPoints = useMemo(() => {
-    if (!avgFloorsByDecade.length) {
-      return "";
-    }
-
-    const span = Math.max(avgFloorsByDecade.length - 1, 1);
-
-    return avgFloorsByDecade
-      .map((item) => {
-        const index = DECADES.indexOf(item.decade);
-        const x = (index / span) * 100;
-        const y = 100 - (item.avgFloors / avgFloorsMax) * 100;
-        return `${x},${y}`;
-      })
-      .join(" ");
-  }, [avgFloorsByDecade, avgFloorsMax]);
-
-  const avgFloorsDots = useMemo(() => {
-    if (!avgFloorsByDecade.length) {
-      return [];
-    }
-
-    const span = Math.max(avgFloorsByDecade.length - 1, 1);
-
-    return avgFloorsByDecade.map((item) => {
-      const index = DECADES.indexOf(item.decade);
-      const x = (index / span) * 100;
-      const y = 100 - (item.avgFloors / avgFloorsMax) * 100;
-      return { ...item, x, y };
-    });
-  }, [avgFloorsByDecade, avgFloorsMax]);
-
-  const avgFloorsAxisDecades = useMemo(() => {
-    if (!avgFloorsByDecade.length) {
-      return [];
-    }
-
-    return [
-      { label: DECADES[0], left: 0 },
-      { label: DECADES[Math.floor((DECADES.length - 1) / 2)], left: 50 },
-      { label: DECADES[DECADES.length - 1], left: 100 },
-    ];
-  }, [avgFloorsByDecade]);
+    return {
+      topSpacer: start * ARCHITECT_ROW_HEIGHT,
+      bottomSpacer: Math.max(0, (total - end) * ARCHITECT_ROW_HEIGHT),
+      items: architectStatsFiltered.slice(start, end),
+    };
+  }, [architectStatsFiltered, architectScrollTop]);
 
   const decadeArchitectDetail = useMemo(() => {
-    const items = rows.filter((row) => row.decade === selectedDecade && row.architect);
-    const counts = items.reduce((acc, row) => {
-      acc.set(row.architect, (acc.get(row.architect) || 0) + 1);
-      return acc;
-    }, new Map());
+    const counts = decadeArchitectCounts.get(selectedDecade) || new Map();
+    const totalAttributed = [...counts.values()].reduce((sum, count) => sum + count, 0);
 
     const ranked = [...counts.entries()]
       .map(([architect, count]) => ({
         architect,
         count,
-        share: items.length ? count / items.length : 0,
+        share: totalAttributed ? count / totalAttributed : 0,
       }))
       .sort((a, b) => b.count - a.count);
 
     return {
       decade: selectedDecade,
-      totalAttributed: items.length,
+      totalAttributed,
       uniqueArchitects: counts.size,
       ranked,
       maxCount: Math.max(...ranked.map((item) => item.count), 1),
     };
-  }, [rows, selectedDecade]);
+  }, [decadeArchitectCounts, selectedDecade]);
 
   const selectedArchitectSeries = useMemo(() => {
-    const source = selectedArchitect
-      ? architectStats.find((item) => item.architect === selectedArchitect)
-      : null;
+    const source = selectedArchitect ? architectStatsByName.get(selectedArchitect) : null;
 
     return {
       bars: source
         ? DECADES.map((decade) => {
-            const decadeRows = rows.filter(
-              (row) => row.architect === selectedArchitect && row.decade === decade,
-            );
+            const decadeUses = source.usesByDecade[decade] || {
+              Office: 0,
+              Residential: 0,
+              Other: 0,
+            };
 
             return {
               decade,
               count: source.decades[decade] || 0,
-              uses: {
-                Office: decadeRows.filter((row) => row.primaryUse === "Office").length,
-                Residential: decadeRows.filter((row) => row.primaryUse === "Residential").length,
-                Other: decadeRows.filter((row) => row.primaryUse === "Other").length,
-              },
+              uses: decadeUses,
             };
           })
         : [],
     };
-  }, [selectedArchitect, architectStats, rows]);
-
-  const architectTimelineSeries = useMemo(() => {
-    return {
-      bars: DECADES.map((decade) => {
-        const items = rows.filter((row) => row.decade === decade && row.architect);
-        const counts = items.reduce((acc, row) => {
-          acc.set(row.architect, (acc.get(row.architect) || 0) + 1);
-          return acc;
-        }, new Map());
-
-        const leader = [...counts.entries()]
-          .map(([architect, count]) => ({ architect, count }))
-          .sort((a, b) => b.count - a.count)[0];
-
-        return {
-          decade,
-          architect: leader?.architect || "",
-          count: leader?.count || 0,
-          total: items.length,
-        };
-      }),
-    };
-  }, [rows]);
+  }, [selectedArchitect, architectStatsByName]);
 
   const selectedArchitectTimelineMax = useMemo(() => {
     if (!selectedArchitectSeries.bars.length) {
@@ -453,13 +413,16 @@ function App() {
     return Math.ceil(value / magnitude) * magnitude;
   }, [selectedArchitectSeries]);
 
-  const selectedArchitectTimelineTicks = useMemo(() => {
-    return [0, 0.25, 0.5, 0.75, 1].map((ratio) => Math.round(selectedArchitectTimelineMax * ratio));
-  }, [selectedArchitectTimelineMax]);
+  const selectedArchitectTimelineTicks = useMemo(
+    () =>
+      [0, 0.25, 0.5, 0.75, 1].map((ratio) =>
+        Math.round(selectedArchitectTimelineMax * ratio),
+      ),
+    [selectedArchitectTimelineMax],
+  );
 
   const filteredRows = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-
     return rows.filter((row) => {
       if (selectedArchitect && row.architect !== selectedArchitect) {
         return false;
@@ -480,11 +443,15 @@ function App() {
     });
   }, [rows, selectedArchitect, eraFilter, useFilter, searchQuery]);
 
-  const sortedRows = useMemo(() => {
-    return sortItems(filteredRows, sortField, sortDir);
-  }, [filteredRows, sortField, sortDir]);
+  const sortedRows = useMemo(
+    () => sortItems(filteredRows, sortField, sortDir),
+    [filteredRows, sortField, sortDir],
+  );
 
-  const totalPages = useMemo(() => Math.max(1, Math.ceil(sortedRows.length / PAGE_SIZE)), [sortedRows]);
+  const totalPages = useMemo(
+    () => Math.max(1, Math.ceil(sortedRows.length / PAGE_SIZE)),
+    [sortedRows],
+  );
 
   const pagedRows = useMemo(() => {
     const start = (currentPage - 1) * PAGE_SIZE;
@@ -496,13 +463,19 @@ function App() {
   }, [selectedArchitect, searchQuery, eraFilter, useFilter]);
 
   useEffect(() => {
+    setArchitectScrollTop(0);
+  }, [architectSearch]);
+
+  useEffect(() => {
     if (currentPage > totalPages) {
       setCurrentPage(totalPages);
     }
   }, [currentPage, totalPages]);
 
   function toggleArchitect(architect) {
-    setSelectedArchitect((current) => (current === architect ? "" : architect));
+    startTransition(() => {
+      setSelectedArchitect((current) => (current === architect ? "" : architect));
+    });
   }
 
   function handleSort(field) {
@@ -510,13 +483,12 @@ function App() {
       setSortDir((current) => (current === "asc" ? "desc" : "asc"));
       return;
     }
-
     setSortField(field);
     setSortDir(field === "building" || field === "architect" || field === "use" ? "asc" : "desc");
   }
 
   function scrollToSection(ref) {
-    ref.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    ref.current?.scrollIntoView({ behavior: "auto", block: "start" });
   }
 
   const paginationStart = sortedRows.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
@@ -526,27 +498,24 @@ function App() {
     <>
       <style>{`
         :root {
-          color-scheme: dark;
-          font-family: "Outfit", sans-serif;
+          --font-sans: Inter, "IBM Plex Sans", "Helvetica Neue", Arial, system-ui, sans-serif;
+          color-scheme: light;
           background: ${COLORS.background};
-          color: ${COLORS.textPrimary};
+          color: ${COLORS.ink};
         }
 
         * {
           box-sizing: border-box;
         }
 
-        html {
-          scroll-behavior: smooth;
-        }
-
         body {
           margin: 0;
           min-width: 320px;
           background: ${COLORS.background};
-          color: ${COLORS.textPrimary};
-          font-family: "Outfit", sans-serif;
-          font-size: 15px;
+          color: ${COLORS.ink};
+          font-family: var(--font-sans);
+          font-size: 16px;
+          line-height: 1.45;
         }
 
         button,
@@ -558,70 +527,37 @@ function App() {
           background: none;
           border: 0;
           color: inherit;
+          padding: 0;
+        }
+
+        a {
+          color: inherit;
+          text-decoration: none;
         }
 
         .app-shell {
-          position: relative;
           min-height: 100vh;
-          background: ${COLORS.background};
-        }
-
-        .scanlines {
-          position: fixed;
-          inset: 0;
-          z-index: 10;
-          pointer-events: none;
-          background: repeating-linear-gradient(
-            180deg,
-            transparent 0,
-            transparent 2px,
-            rgba(0, 0, 0, 0.03) 2px,
-            rgba(0, 0, 0, 0.03) 4px
-          );
-          opacity: 0.55;
+          background:
+            linear-gradient(180deg, rgba(55, 114, 154, 0.04), transparent 22%),
+            ${COLORS.background};
         }
 
         .container {
-          position: relative;
-          z-index: 1;
-          width: min(1360px, calc(100vw - 32px));
+          width: min(980px, calc(100vw - 40px));
           margin: 0 auto;
-          padding: 24px 0 40px;
+          padding: 24px 0 48px;
         }
 
-        .header {
-          display: flex;
-          justify-content: space-between;
-          gap: 24px;
-          align-items: flex-start;
-          padding: 8px 0 14px;
+        .masthead {
+          display: grid;
+          grid-template-columns: 1fr;
+          gap: 18px;
+          align-items: start;
+          padding-bottom: 24px;
+          border-bottom: 1px solid ${COLORS.ruleStrong};
         }
 
-        .title-row {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-        }
-
-        .pulse-dot {
-          width: 5px;
-          height: 5px;
-          border-radius: 999px;
-          background: ${COLORS.primary};
-          box-shadow: 0 0 0 3px ${COLORS.accentGlow};
-          animation: pulse 2.4s ease-in-out infinite;
-        }
-
-        @keyframes pulse {
-          0%, 100% { transform: scale(1); opacity: 0.75; }
-          50% { transform: scale(1.35); opacity: 1; }
-        }
-
-        .site-title,
-        .nav-link,
-        .section-title,
         .legend-item,
-        .axis-label,
         .tick-label,
         .decade-label,
         .use-label,
@@ -630,113 +566,141 @@ function App() {
         .sortable,
         .table-cell-mono,
         .banner,
-        .chip,
+        .segmented-control button,
+        .filter-chip,
         .footer,
         .pagination-button,
         .pagination-meta,
         .architect-name,
         .architect-count,
         .timeline-total,
-        .small-mono {
-          font-family: "Space Mono", monospace;
+        .small-caps,
+        .table-head,
+        .table-header,
+        .registry-meta {
+          font-family: var(--font-sans);
         }
 
         .site-title {
-          font-size: 18px;
-          font-weight: 700;
-          letter-spacing: 0.14em;
-          text-transform: uppercase;
+          margin: 0;
+          font-size: clamp(3rem, 6vw, 5.8rem);
+          line-height: 0.92;
+          letter-spacing: -0.05em;
+          font-weight: 800;
+          color: ${COLORS.ink};
         }
 
         .site-title .accent {
-          color: ${COLORS.primary};
+          color: ${COLORS.transitBlue};
+        }
+
+        .masthead-dek {
+          margin-top: 14px;
+          max-width: 720px;
+          font-size: 18px;
+          line-height: 1.5;
+          color: ${COLORS.body};
         }
 
         .nav {
           display: flex;
-          gap: 18px;
-          align-items: center;
           flex-wrap: wrap;
-          justify-content: flex-end;
+          gap: 14px;
+          justify-content: flex-start;
+          align-items: center;
         }
 
         .nav-link {
-          font-size: 13px;
-          color: ${COLORS.textMuted};
+          font-size: 12px;
+          font-weight: 700;
+          color: ${COLORS.muted};
           text-transform: uppercase;
           letter-spacing: 0.12em;
           border-bottom: 1px solid transparent;
-          padding: 0 0 4px;
+          padding-bottom: 6px;
           cursor: pointer;
-          transition: color 160ms ease, border-color 160ms ease;
+          transition: color 80ms ease, border-color 80ms ease;
         }
 
         .nav-link:hover,
         .nav-link.active {
-          color: ${COLORS.primary};
-          border-color: ${COLORS.primary};
-        }
-
-        .header-line {
-          height: 1px;
-          background: linear-gradient(90deg, ${COLORS.primary}, transparent);
-          margin-bottom: 22px;
+          color: ${COLORS.transitBlue};
+          border-color: ${COLORS.transitBlue};
         }
 
         .section {
-          padding: 10px 0 26px;
+          padding: 36px 0;
         }
 
-        .section-head {
-          margin-bottom: 16px;
+        .section-header {
+          display: grid;
+          grid-template-columns: 1fr;
+          gap: 14px;
+          margin-bottom: 24px;
+          align-items: start;
         }
 
         .section-title {
-          font-size: 13px;
-          color: ${COLORS.primary};
-          text-transform: uppercase;
-          letter-spacing: 0.14em;
-          margin-bottom: 6px;
+          margin: 0;
+          font-size: clamp(2rem, 3vw, 3.4rem);
+          line-height: 0.98;
+          letter-spacing: -0.04em;
+          font-weight: 780;
+          color: ${COLORS.ink};
         }
 
-        .section-description {
-          font-size: 14px;
-          font-weight: 300;
-          color: ${COLORS.textDim};
-          max-width: 720px;
-        }
-
-        .panel {
-          background: ${COLORS.surface};
-          border: 1px solid ${COLORS.border};
-          border-radius: 4px;
-          padding: 14px;
-          overflow: hidden;
-        }
-
-        .panel-grid {
-          display: grid;
-          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-          gap: 14px;
-        }
-
-        .section-divider {
+        .story-rule {
           height: 1px;
-          background: linear-gradient(
-            90deg,
-            transparent,
-            rgba(255, 255, 255, 0.04) 20%,
-            rgba(255, 255, 255, 0.04) 80%,
-            transparent
-          );
-          margin: 8px 0 18px;
+          background: ${COLORS.rule};
+          margin-top: 20px;
+        }
+
+        .editorial-figure {
+          padding: 18px 0 0;
+          border-top: 1px solid ${COLORS.rule};
+        }
+
+        .figure-title {
+          margin: 0 0 10px;
+          font-size: 28px;
+          line-height: 1.02;
+          letter-spacing: -0.03em;
+          font-weight: 720;
+        }
+
+        .graphic-wrap {
+          padding: 18px 18px 14px;
+          border-top: 3px solid ${COLORS.ink};
+          border-bottom: 1px solid ${COLORS.rule};
+          background: rgba(255, 255, 255, 0.28);
+        }
+
+        .editorial-grid {
+          display: grid;
+          grid-template-columns: 1fr;
+          gap: 28px;
+          align-items: start;
+        }
+
+        .substory {
+          padding-top: 16px;
+          border-top: 1px solid ${COLORS.rule};
+        }
+
+        .substory-title {
+          margin: 0 0 8px;
+          font-size: 22px;
+          line-height: 1.08;
+          letter-spacing: -0.03em;
+          font-weight: 700;
+          color: ${COLORS.ink};
         }
 
         .legend {
           display: flex;
-          gap: 12px;
           flex-wrap: wrap;
-          margin-bottom: 12px;
+          gap: 14px;
+          margin-bottom: 16px;
         }
 
         .legend-item {
@@ -744,27 +708,27 @@ function App() {
           align-items: center;
           gap: 6px;
           font-size: 11px;
-          color: ${COLORS.textMuted};
+          font-weight: 700;
+          color: ${COLORS.muted};
           text-transform: uppercase;
           letter-spacing: 0.08em;
         }
 
         .legend-swatch {
-          width: 8px;
-          height: 8px;
-          border-radius: 1px;
+          width: 9px;
+          height: 9px;
         }
 
         .chart-with-axis {
           display: grid;
-          grid-template-columns: 48px 1fr;
+          grid-template-columns: 52px 1fr;
           gap: 10px;
           align-items: stretch;
         }
 
         .y-axis {
           position: relative;
-          height: 360px;
+          height: 420px;
         }
 
         .tick-label {
@@ -772,37 +736,45 @@ function App() {
           left: 0;
           transform: translateY(50%);
           font-size: 11px;
-          color: ${COLORS.textDim};
+          font-weight: 600;
+          color: ${COLORS.faint};
+        }
+
+        .tick-label.top-tick {
+          transform: translateY(0);
+        }
+
+        .chart-area,
+        .line-chart {
+          position: relative;
+          height: 420px;
+          overflow: visible;
+          background:
+            linear-gradient(to top, transparent 24.75%, rgba(29,35,40,0.08) 25%, transparent 25.25%),
+            linear-gradient(to top, transparent 49.75%, rgba(29,35,40,0.08) 50%, transparent 50.25%),
+            linear-gradient(to top, transparent 74.75%, rgba(29,35,40,0.08) 75%, transparent 75.25%);
         }
 
         .chart-area {
-          position: relative;
-          height: 360px;
           display: flex;
-          align-items: flex-end;
-          gap: 10px;
-          padding: 4px 8px 34px;
-          background:
-            linear-gradient(to top, transparent 24.75%, rgba(255,255,255,0.05) 25%, transparent 25.25%),
-            linear-gradient(to top, transparent 49.75%, rgba(255,255,255,0.05) 50%, transparent 50.25%),
-            linear-gradient(to top, transparent 74.75%, rgba(255,255,255,0.05) 75%, transparent 75.25%);
+          align-items: stretch;
+          gap: 12px;
+          padding: 4px 8px 8px;
+          border-left: 1px solid ${COLORS.ruleStrong};
+          border-bottom: 1px solid ${COLORS.ruleStrong};
         }
 
         .line-chart {
-          position: relative;
-          height: 360px;
-          padding: 8px 10px 34px;
-          background:
-            linear-gradient(to top, transparent 24.75%, rgba(255,255,255,0.05) 25%, transparent 25.25%),
-            linear-gradient(to top, transparent 49.75%, rgba(255,255,255,0.05) 50%, transparent 50.25%),
-            linear-gradient(to top, transparent 74.75%, rgba(255,255,255,0.05) 75%, transparent 75.25%);
+          padding: 8px 10px 36px;
+          border-left: 1px solid ${COLORS.ruleStrong};
+          border-bottom: 1px solid ${COLORS.ruleStrong};
         }
 
         .line-plot {
           position: absolute;
           top: 8px;
           right: 10px;
-          bottom: 34px;
+          bottom: 36px;
           left: 10px;
         }
 
@@ -814,14 +786,12 @@ function App() {
 
         .line-tooltip {
           position: absolute;
-          top: 6px;
+          top: 0;
           left: 10px;
-          font-family: "Space Mono", monospace;
-          font-size: 10px;
-          color: ${COLORS.primary};
-          text-transform: uppercase;
-          letter-spacing: 0.06em;
-          text-shadow: 0 0 10px ${COLORS.accentGlow};
+          font-size: 12px;
+          font-weight: 700;
+          color: ${COLORS.transitBlue};
+          letter-spacing: 0.02em;
         }
 
         .line-dot {
@@ -833,24 +803,24 @@ function App() {
           border-radius: 999px;
           cursor: pointer;
           transition: transform 160ms ease, background 160ms ease;
-          background: ${COLORS.primary};
-          border: 1px solid ${COLORS.textPrimary};
-          box-shadow: 0 0 0 2px rgba(42, 45, 50, 0.9), 0 0 10px ${COLORS.accentGlow};
+          background: ${COLORS.transitBlue};
+          border: 2px solid ${COLORS.surface};
+          box-shadow: 0 0 0 1px ${COLORS.transitBlue};
         }
 
         .line-dot:hover {
-          transform: scale(1.12);
-          background: ${COLORS.secondary};
+          transform: scale(1.1);
+          background: ${COLORS.brick};
         }
 
         .line-axis-label {
           position: absolute;
           bottom: 0;
           transform: translateX(-50%);
-          font-family: "Space Mono", monospace;
-          font-size: 9px;
-          color: ${COLORS.textDim};
-          letter-spacing: 0.06em;
+          font-size: 10px;
+          font-weight: 700;
+          color: ${COLORS.faint};
+          letter-spacing: 0.04em;
           text-transform: uppercase;
         }
 
@@ -860,15 +830,17 @@ function App() {
           min-width: 0;
           height: 100%;
           display: flex;
-          align-items: flex-end;
-          justify-content: center;
+          flex-direction: column;
+          justify-content: flex-end;
+          align-items: center;
+          gap: 10px;
           position: relative;
         }
 
         .timeline-stack {
           width: 100%;
-          max-width: 62px;
-          height: calc(100% - 18px);
+          max-width: 64px;
+          height: calc(100% - 34px);
           display: flex;
           flex-direction: column;
           justify-content: flex-end;
@@ -878,60 +850,108 @@ function App() {
         .timeline-segment {
           width: 100%;
           min-height: 0;
-          transition: filter 160ms ease, opacity 160ms ease;
+          transition: filter 80ms ease, opacity 80ms ease;
         }
 
         .timeline-stack:hover .timeline-segment {
-          filter: brightness(1.15);
+          filter: brightness(1.06);
         }
 
         .timeline-total {
           position: absolute;
-          top: -2px;
+          top: -4px;
           font-size: 12px;
-          color: ${COLORS.primary};
-          text-shadow: 0 0 10px ${COLORS.accentGlow};
+          font-weight: 700;
+          color: ${COLORS.ink};
         }
 
         .decade-label {
-          position: absolute;
-          bottom: 0;
-          width: 100%;
+          position: static;
+          width: auto;
           text-align: center;
           font-size: 10px;
-          color: ${COLORS.textDim};
-          letter-spacing: 0.06em;
+          font-weight: 700;
+          color: ${COLORS.faint};
+          letter-spacing: 0.04em;
+          text-transform: uppercase;
+          white-space: nowrap;
+        }
+
+        .distribution-figure {
+          margin-top: 28px;
+          padding-top: 16px;
+          border-top: 1px solid ${COLORS.rule};
+        }
+
+        .distribution-axis {
+          display: grid;
+          grid-template-columns: 88px 1fr 52px;
+          align-items: end;
+          gap: 12px;
+          margin-bottom: 10px;
+        }
+
+        .distribution-axis-spacer {
+          height: 1px;
+        }
+
+        .distribution-axis-track {
+          position: relative;
+          height: 18px;
+          border-top: 1px solid ${COLORS.ruleStrong};
+        }
+
+        .distribution-axis-tick {
+          position: absolute;
+          top: -2px;
+          transform: translateX(-50%);
+          font-size: 10px;
+          font-weight: 700;
+          color: ${COLORS.faint};
+          letter-spacing: 0.04em;
           text-transform: uppercase;
         }
 
-        .stack-list {
+        .distribution-axis-tick::before {
+          content: "";
+          position: absolute;
+          top: -6px;
+          left: 50%;
+          width: 1px;
+          height: 6px;
+          background: ${COLORS.ruleStrong};
+          transform: translateX(-50%);
+        }
+
+        .distribution-list {
           display: grid;
           gap: 10px;
         }
 
-        .stack-row {
+        .distribution-row {
           display: grid;
-          grid-template-columns: 72px 1fr 52px;
-          gap: 10px;
+          grid-template-columns: 88px 1fr 52px;
+          gap: 12px;
           align-items: center;
         }
 
         .use-label,
         .count-label {
           font-size: 12px;
-          color: ${COLORS.textMuted};
+          font-weight: 700;
+          color: ${COLORS.muted};
           text-transform: uppercase;
-          letter-spacing: 0.08em;
+          letter-spacing: 0.06em;
         }
 
         .composition-bar,
-        .architect-track {
+        .architect-track,
+        .mini-track {
           height: 16px;
-          border: 1px solid rgba(255, 255, 255, 0.04);
-          background: rgba(255, 255, 255, 0.02);
+          border: 1px solid ${COLORS.rule};
+          background: rgba(255, 255, 255, 0.44);
           display: flex;
           overflow: visible;
-          border-radius: 2px;
         }
 
         .composition-fill {
@@ -948,447 +968,446 @@ function App() {
           transform: translateX(-50%);
           padding: 2px 6px;
           white-space: nowrap;
-          font-family: "Space Mono", monospace;
           font-size: 10px;
-          color: ${COLORS.textPrimary};
-          background: rgba(42, 45, 50, 0.96);
-          border: 1px solid rgba(107, 164, 212, 0.22);
-          border-radius: 2px;
-          box-shadow: 0 0 10px ${COLORS.accentGlow};
-          pointer-events: none;
-          z-index: 2;
+          font-weight: 700;
+          color: ${COLORS.surface};
+          background: ${COLORS.ink};
+          z-index: 3;
         }
 
-        .panel-note {
-          margin-bottom: 14px;
-          font-size: 14px;
-          font-weight: 300;
-          color: ${COLORS.textDim};
-        }
-
-        .decade-architect-list {
+        .section-split {
           display: grid;
-          gap: 12px;
+          grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+          gap: 28px;
+          align-items: start;
         }
 
-        .decade-architect-row {
-          display: grid;
-          grid-template-columns: 96px 1fr;
-          gap: 14px;
-          padding: 10px 0;
-          border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+        .output-panel {
+          min-width: 0;
         }
 
-        .decade-architect-row:last-child {
-          border-bottom: 0;
+        .output-body {
+          margin-top: 58px;
         }
 
-        .decade-meta {
-          display: grid;
-          gap: 6px;
-          align-content: start;
-        }
-
-        .decade-meta-title {
-          font-family: "Space Mono", monospace;
-          font-size: 12px;
-          color: ${COLORS.textPrimary};
-          letter-spacing: 0.08em;
-          text-transform: uppercase;
-        }
-
-        .decade-meta-subtitle {
-          font-family: "Space Mono", monospace;
-          font-size: 10px;
-          color: ${COLORS.textDim};
-          letter-spacing: 0.08em;
-          text-transform: uppercase;
-        }
-
-        .decade-rankings {
-          display: grid;
+        .output-panel .chart-with-axis {
+          grid-template-columns: 42px minmax(0, 1fr);
           gap: 8px;
         }
 
-        .decade-ranking-item {
+        .output-panel .chart-area {
+          gap: 8px;
+          align-items: flex-end;
+          padding-top: 4px;
+          padding-left: 6px;
+          padding-right: 6px;
+          padding-bottom: 24px;
+        }
+
+        .output-panel .timeline-stack {
+          height: 100%;
+          max-width: 50px;
+        }
+
+        .output-panel .distribution-column {
+          justify-content: flex-end;
+          gap: 0;
+        }
+
+        .output-panel .decade-label {
+          position: absolute;
+          bottom: -18px;
+          left: 50%;
+          transform: translateX(-50%);
+          font-size: 9px;
+          line-height: 1.05;
+          letter-spacing: 0.02em;
+          width: max-content;
+          text-align: center;
+        }
+
+        .output-panel .distribution-column:first-child .decade-label {
+          left: 0;
+          transform: none;
+        }
+
+        .output-panel .distribution-column:last-child .decade-label {
+          left: auto;
+          right: 0;
+          transform: none;
+        }
+
+        .panel-note {
+          margin: 0 0 14px;
+          font-size: 15px;
+          line-height: 1.5;
+          color: ${COLORS.body};
+        }
+
+        .architect-tools,
+        .registry-tools {
           display: grid;
-          grid-template-columns: 180px 1fr 72px;
+          gap: 14px;
+          margin-bottom: 18px;
+        }
+
+        .search-input {
+          width: 100%;
+          padding: 12px 0;
+          background: transparent;
+          border: 0;
+          border-bottom: 1px solid ${COLORS.ruleStrong};
+          color: ${COLORS.ink};
+          font-size: 15px;
+          letter-spacing: 0.01em;
+        }
+
+        .search-input:focus {
+          outline: none;
+          border-color: ${COLORS.transitBlue};
+        }
+
+        .search-input::placeholder {
+          color: ${COLORS.faint};
+        }
+
+        .bar-list {
+          display: grid;
           gap: 10px;
+          max-height: 360px;
+          overflow-y: auto;
+          padding-right: 6px;
+          align-content: start;
+        }
+
+        .architect-spacer {
+          height: 0;
+        }
+
+        .architect-row {
+          display: grid;
+          grid-template-columns: 200px 1fr 52px;
+          gap: 12px;
           align-items: center;
+          padding-bottom: 8px;
+          border-bottom: 1px solid ${COLORS.rule};
         }
 
-        .decade-ranking-item.dim {
-          opacity: 0.2;
+        .architect-row.dim {
+          opacity: 0.24;
         }
 
-        .decade-ranking-name {
-          font-family: "Space Mono", monospace;
-          font-size: 11px;
-          color: ${COLORS.textSecondary};
-          letter-spacing: 0.03em;
+        .architect-name {
+          font-size: 12px;
+          font-weight: 700;
+          color: ${COLORS.body};
+          cursor: pointer;
+          line-height: 1.35;
+        }
+
+        .architect-row.selected .architect-name,
+        .architect-name:hover {
+          color: ${COLORS.transitBlue};
+        }
+
+        .architect-track {
           cursor: pointer;
         }
 
-        .decade-ranking-item.selected .decade-ranking-name,
-        .decade-ranking-name:hover {
-          color: ${COLORS.primary};
-        }
-
-        .decade-ranking-track {
-          height: 14px;
-          border: 1px solid rgba(255, 255, 255, 0.04);
-          background: rgba(255, 255, 255, 0.02);
-          border-radius: 2px;
-          overflow: hidden;
-          cursor: pointer;
-        }
-
+        .architect-fill,
         .decade-ranking-fill {
           height: 100%;
-          background: linear-gradient(90deg, ${COLORS.primary}, rgba(107, 164, 212, 0.3));
+          background: ${COLORS.transitBlue};
+          opacity: 0.62;
+          transition: width 80ms ease, opacity 80ms ease;
         }
 
+        .architect-row.selected .architect-fill,
         .decade-ranking-item.selected .decade-ranking-fill {
-          background: ${COLORS.primary};
-          box-shadow: 0 0 10px ${COLORS.accentGlow};
+          opacity: 1;
         }
 
+        .architect-count,
         .decade-ranking-value {
-          font-family: "Space Mono", monospace;
           font-size: 10px;
-          color: ${COLORS.textMuted};
+          font-weight: 700;
+          color: ${COLORS.muted};
           letter-spacing: 0.06em;
           text-transform: uppercase;
           text-align: right;
         }
 
-        .architect-tools {
-          display: grid;
-          gap: 12px;
-          margin-bottom: 14px;
-        }
-
-        .decade-selector {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 8px;
-          margin-bottom: 14px;
-        }
-
-        .decade-card {
-          display: grid;
-          gap: 14px;
-        }
-
-        .decade-summary {
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 10px;
-        }
-
-        .mini-stat {
-          border: 1px solid rgba(255, 255, 255, 0.04);
-          border-radius: 2px;
-          padding: 10px;
-          background: rgba(255, 255, 255, 0.02);
-        }
-
-        .mini-stat-label {
-          font-family: "Space Mono", monospace;
-          font-size: 10px;
-          color: ${COLORS.textDim};
-          text-transform: uppercase;
-          letter-spacing: 0.08em;
-          margin-bottom: 6px;
-        }
-
-        .mini-stat-value {
-          font-size: 24px;
-          font-weight: 600;
-          color: ${COLORS.textPrimary};
-        }
-
-        .decade-table {
-          display: grid;
-          gap: 8px;
-        }
-
-        .decade-table-head,
-        .decade-table-row {
-          display: grid;
-          grid-template-columns: 78px 1.2fr 72px 90px 1.1fr;
-          gap: 10px;
-          align-items: center;
-        }
-
-        .decade-table-head {
-          padding-bottom: 8px;
-          border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-          font-family: "Space Mono", monospace;
-          font-size: 10px;
-          color: ${COLORS.textDim};
-          text-transform: uppercase;
-          letter-spacing: 0.1em;
-        }
-
-        .decade-table-row {
-          padding: 10px 0;
-          border-bottom: 1px solid rgba(255, 255, 255, 0.04);
-        }
-
-        .decade-table-row:last-child {
-          border-bottom: 0;
-        }
-
-        .decade-table-decade,
-        .decade-table-value,
-        .decade-table-share {
-          font-family: "Space Mono", monospace;
-          font-size: 11px;
-          color: ${COLORS.textMuted};
-          letter-spacing: 0.04em;
-        }
-
-        .decade-table-name {
-          font-family: "Space Mono", monospace;
-          font-size: 11px;
-          color: ${COLORS.textSecondary};
-          cursor: pointer;
-          line-height: 1.35;
-        }
-
-        .decade-table-name:hover,
-        .decade-table-name.selected {
-          color: ${COLORS.primary};
-        }
-
-        .search-input {
-          width: 100%;
-          padding: 10px 12px;
-          background: ${COLORS.surface};
-          border: 1px solid ${COLORS.border};
-          border-radius: 2px;
-          color: ${COLORS.textPrimary};
-          font-size: 13px;
-          letter-spacing: 0.05em;
-        }
-
-        .search-input:focus {
-          outline: none;
-          border-color: rgba(107, 164, 212, 0.4);
-          box-shadow: 0 0 0 1px rgba(107, 164, 212, 0.15);
-        }
-
-        .bar-list {
-          display: grid;
-          gap: 8px;
-          max-height: 320px;
-          overflow-y: auto;
-          padding-right: 6px;
-        }
-
         .empty-chart {
           display: grid;
           place-items: center;
-          min-height: 360px;
-          color: ${COLORS.textDim};
-          font-family: "Space Mono", monospace;
-          font-size: 11px;
+          min-height: 420px;
+          color: ${COLORS.faint};
+          font-size: 12px;
+          font-weight: 700;
           text-transform: uppercase;
           letter-spacing: 0.08em;
-          border: 1px dashed rgba(255, 255, 255, 0.06);
-          border-radius: 2px;
+          border-top: 1px solid ${COLORS.rule};
+          border-bottom: 1px solid ${COLORS.rule};
+          background: rgba(255, 255, 255, 0.18);
         }
 
-        .architect-row {
-          display: grid;
-          grid-template-columns: 180px 1fr 42px;
-          gap: 10px;
-          align-items: center;
-        }
-
-        .architect-row.dim {
-          opacity: 0.2;
-        }
-
-        .architect-name {
-          font-size: 11px;
-          color: ${COLORS.textSecondary};
-          text-align: right;
-          letter-spacing: 0.03em;
-          cursor: pointer;
-          transition: color 160ms ease;
-        }
-
-        .architect-name:hover,
-        .architect-row.selected .architect-name {
-          color: ${COLORS.primary};
-        }
-
-        .architect-track {
-          cursor: pointer;
-          transition: border-color 160ms ease;
-        }
-
-        .architect-track:hover {
-          border-color: ${COLORS.borderHover};
-        }
-
-        .architect-fill {
-          height: 100%;
-          background: linear-gradient(90deg, ${COLORS.primary}, rgba(107, 164, 212, 0.3));
-          transition: width 180ms ease, filter 160ms ease, opacity 160ms ease, box-shadow 160ms ease, background 160ms ease;
-        }
-
-        .architect-track:hover .architect-fill {
-          filter: brightness(1.15);
-        }
-
-        .architect-row.selected .architect-fill {
-          background: ${COLORS.primary};
-          box-shadow: 0 0 10px ${COLORS.accentGlow};
-        }
-
-        .architect-count {
-          font-size: 11px;
-          color: ${COLORS.textMuted};
-        }
-
+        .segmented-control,
         .chip-row {
           display: flex;
           flex-wrap: wrap;
           gap: 8px;
         }
 
-        .chip {
-          border: 1px solid ${COLORS.border};
-          border-radius: 2px;
-          background: transparent;
-          color: ${COLORS.textMuted};
+        .segmented-control button,
+        .filter-chip {
+          border: 1px solid ${COLORS.rule};
+          background: rgba(255, 255, 255, 0.42);
+          color: ${COLORS.muted};
           cursor: pointer;
-          font-size: 12px;
+          font-size: 11px;
+          font-weight: 700;
           text-transform: uppercase;
           letter-spacing: 0.08em;
-          padding: 6px 8px;
-          transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
+          padding: 8px 10px;
+          transition: color 80ms ease, border-color 80ms ease, background 80ms ease;
         }
 
-        .chip:hover {
-          border-color: ${COLORS.borderHover};
-          color: ${COLORS.textPrimary};
+        .segmented-control button:hover,
+        .filter-chip:hover {
+          border-color: ${COLORS.ruleStrong};
+          color: ${COLORS.ink};
         }
 
-        .chip.active {
-          background: ${COLORS.accentBg};
-          color: ${COLORS.primary};
-          border-color: rgba(107, 164, 212, 0.28);
+        .segmented-control button.active,
+        .filter-chip.active {
+          border-color: ${COLORS.secondary};
+          background: rgba(180, 138, 59, 0.08);
+          color: ${COLORS.secondary};
+        }
+
+        .mini-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 12px;
+          margin-bottom: 18px;
+        }
+
+        .mini-stat {
+          padding: 12px 0;
+          border-top: 1px solid ${COLORS.rule};
+        }
+
+        .mini-stat-label {
+          font-size: 10px;
+          font-weight: 800;
+          color: ${COLORS.faint};
+          text-transform: uppercase;
+          letter-spacing: 0.08em;
+          margin-bottom: 6px;
+        }
+
+        .mini-stat-value {
+          font-size: 28px;
+          line-height: 1;
+          font-weight: 760;
+          color: ${COLORS.ink};
+        }
+
+        .decade-rankings {
+          display: grid;
+          gap: 10px;
+        }
+
+        .decade-ranking-item {
+          display: grid;
+          grid-template-columns: 200px 1fr 52px;
+          gap: 12px;
+          align-items: center;
+          padding-bottom: 8px;
+          border-bottom: 1px solid ${COLORS.rule};
+        }
+
+        .decade-ranking-item.dim {
+          opacity: 0.24;
+        }
+
+        .decade-ranking-name {
+          font-size: 12px;
+          font-weight: 700;
+          color: ${COLORS.body};
+          line-height: 1.35;
+          cursor: pointer;
+        }
+
+        .decade-ranking-name:hover,
+        .decade-ranking-item.selected .decade-ranking-name {
+          color: ${COLORS.transitBlue};
+        }
+
+        .decade-ranking-track {
+          height: 14px;
+          border: 1px solid ${COLORS.rule};
+          background: rgba(255, 255, 255, 0.44);
+          overflow: hidden;
+          cursor: pointer;
+        }
+
+        .decade-table {
+          border-top: 1px solid ${COLORS.ruleStrong};
+        }
+
+        .decade-table-head,
+        .decade-table-row {
+          display: grid;
+          grid-template-columns: 80px 1.15fr 64px 80px 1fr;
+          gap: 12px;
+          align-items: start;
+        }
+
+        .decade-table-head {
+          padding: 10px 0;
+          border-bottom: 1px solid ${COLORS.rule};
+          font-size: 10px;
+          font-weight: 800;
+          color: ${COLORS.faint};
+          text-transform: uppercase;
+          letter-spacing: 0.1em;
+        }
+
+        .decade-table-row {
+          padding: 12px 0;
+          border-bottom: 1px solid ${COLORS.rule};
+        }
+
+        .decade-table-decade,
+        .decade-table-value,
+        .decade-table-share {
+          font-size: 11px;
+          font-weight: 700;
+          color: ${COLORS.muted};
+        }
+
+        .decade-table-name {
+          font-size: 12px;
+          font-weight: 700;
+          color: ${COLORS.body};
+          cursor: pointer;
+          line-height: 1.35;
+        }
+
+        .decade-table-name:hover,
+        .decade-table-name.selected {
+          color: ${COLORS.transitBlue};
+        }
+
+        .registry-shell {
+          border-top: 1px solid ${COLORS.ruleStrong};
+          padding-top: 18px;
+        }
+
+        .registry-meta {
+          font-size: 11px;
+          font-weight: 800;
+          color: ${COLORS.faint};
+          text-transform: uppercase;
+          letter-spacing: 0.1em;
         }
 
         .banner {
           display: flex;
           gap: 8px;
           align-items: center;
-          color: ${COLORS.textMuted};
-          font-size: 12px;
+          color: ${COLORS.muted};
+          font-size: 11px;
+          font-weight: 800;
           text-transform: uppercase;
           letter-spacing: 0.08em;
-          margin-bottom: 12px;
+          margin-bottom: 14px;
         }
 
         .banner strong,
         .banner button {
-          color: ${COLORS.primary};
-        }
-
-        .clear-link {
-          padding: 0;
-          cursor: pointer;
+          color: ${COLORS.transitBlue};
         }
 
         .table-wrap {
           overflow-x: auto;
-          border: 1px solid ${COLORS.border};
-          border-radius: 4px;
+          border-top: 1px solid ${COLORS.ruleStrong};
         }
 
         table {
           width: 100%;
-          min-width: 720px;
+          min-width: 760px;
           border-collapse: collapse;
         }
 
         thead tr {
-          background: ${COLORS.surface};
+          background: transparent;
         }
 
         th,
         td {
-          padding: 10px 12px;
-          border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+          padding: 12px 10px;
+          border-bottom: 1px solid ${COLORS.rule};
           text-align: left;
+          vertical-align: top;
         }
 
         th {
-          font-size: 11px;
-          color: ${COLORS.textDim};
+          font-size: 10px;
+          font-weight: 800;
+          color: ${COLORS.faint};
           text-transform: uppercase;
           letter-spacing: 0.12em;
-          font-weight: 400;
         }
 
         .sortable {
-          padding: 0;
           cursor: pointer;
           text-transform: inherit;
           letter-spacing: inherit;
           font-size: inherit;
         }
 
-        tbody tr {
-          transition: background 160ms ease;
-        }
-
         tbody tr:hover {
-          background: rgba(107, 164, 212, 0.03);
+          background: rgba(55, 114, 154, 0.04);
         }
 
         .building-cell {
           font-size: 14px;
-          font-weight: 500;
-          color: ${COLORS.textPrimary};
+          font-weight: 700;
+          color: ${COLORS.ink};
         }
 
         .sub-address {
           margin-top: 4px;
           font-size: 13px;
-          color: ${COLORS.textDim};
-          font-weight: 300;
+          color: ${COLORS.muted};
         }
 
         .table-cell-mono {
           font-size: 12px;
-          color: ${COLORS.textSecondary};
+          font-weight: 600;
+          color: ${COLORS.body};
         }
 
         .architect-link {
-          color: ${COLORS.textSecondary};
+          color: ${COLORS.body};
           cursor: pointer;
         }
 
         .architect-link:hover {
-          color: ${COLORS.primary};
+          color: ${COLORS.transitBlue};
         }
 
         .use-tag {
           display: inline-flex;
           align-items: center;
-          border-radius: 999px;
           padding: 4px 7px;
-          font-family: "Space Mono", monospace;
           font-size: 11px;
-          letter-spacing: 0.06em;
+          font-weight: 800;
           text-transform: uppercase;
-          border: 1px solid rgba(255, 255, 255, 0.04);
+          letter-spacing: 0.04em;
+          border: 1px solid rgba(29, 35, 40, 0.08);
         }
 
         .table-footer,
@@ -1397,15 +1416,12 @@ function App() {
           justify-content: space-between;
           gap: 12px;
           flex-wrap: wrap;
-          color: ${COLORS.textFaintest};
-          font-size: 11px;
-          text-transform: uppercase;
-          letter-spacing: 0.12em;
         }
 
         .table-footer {
-          margin-top: 12px;
-          align-items: center;
+          margin-top: 16px;
+          padding-top: 12px;
+          border-top: 1px solid ${COLORS.rule};
         }
 
         .pagination {
@@ -1416,25 +1432,25 @@ function App() {
         }
 
         .pagination-button {
-          padding: 6px 8px;
-          border: 1px solid ${COLORS.border};
-          border-radius: 2px;
-          color: ${COLORS.textMuted};
+          padding: 7px 9px;
+          border: 1px solid ${COLORS.rule};
+          color: ${COLORS.muted};
           font-size: 10px;
+          font-weight: 800;
           text-transform: uppercase;
           letter-spacing: 0.08em;
           cursor: pointer;
         }
 
         .pagination-button:hover:not(:disabled) {
-          color: ${COLORS.textPrimary};
-          border-color: ${COLORS.borderHover};
+          color: ${COLORS.ink};
+          border-color: ${COLORS.ruleStrong};
         }
 
         .pagination-button.active {
-          color: ${COLORS.primary};
-          background: ${COLORS.accentBg};
-          border-color: rgba(107, 164, 212, 0.28);
+          color: ${COLORS.secondary};
+          border-color: ${COLORS.secondary};
+          background: rgba(180, 138, 59, 0.08);
         }
 
         .pagination-button:disabled {
@@ -1442,28 +1458,28 @@ function App() {
           cursor: default;
         }
 
-        .pagination-meta {
-          font-size: 10px;
-          color: ${COLORS.textMuted};
+        .pagination-meta,
+        .footer {
+          font-size: 11px;
+          font-weight: 700;
+          color: ${COLORS.faint};
           text-transform: uppercase;
           letter-spacing: 0.08em;
         }
 
         .footer {
-          border-top: 1px solid rgba(255, 255, 255, 0.04);
+          border-top: 1px solid ${COLORS.ruleStrong};
           padding-top: 16px;
-          margin-top: 20px;
+          margin-top: 36px;
         }
 
         .footer a {
-          color: inherit;
-          text-decoration: none;
           border-bottom: 1px solid transparent;
         }
 
         .footer a:hover {
-          color: ${COLORS.textSecondary};
-          border-color: rgba(255, 255, 255, 0.12);
+          color: ${COLORS.body};
+          border-color: ${COLORS.ruleStrong};
         }
 
         .status-panel {
@@ -1471,10 +1487,21 @@ function App() {
           display: grid;
           place-items: center;
           text-align: center;
-          color: ${COLORS.textDim};
-          font-family: "Space Mono", monospace;
+          color: ${COLORS.faint};
+          font-size: 12px;
+          font-weight: 800;
           text-transform: uppercase;
           letter-spacing: 0.1em;
+        }
+
+        @media (max-width: 1100px) {
+          .section-split {
+            grid-template-columns: 1fr;
+          }
+
+          .nav {
+            justify-content: flex-start;
+          }
         }
 
         @media (max-width: 820px) {
@@ -1483,51 +1510,61 @@ function App() {
             padding-top: 18px;
           }
 
-          .header,
+          .editorial-grid,
+          .section-split {
+            gap: 22px;
+          }
+
+          .architect-row,
+          .decade-ranking-item {
+            grid-template-columns: 1fr;
+          }
+
+          .distribution-axis,
+          .distribution-row {
+            grid-template-columns: 1fr;
+          }
+
+          .distribution-axis,
+          .distribution-row {
+            grid-template-columns: 1fr;
+          }
+
+          .mini-grid {
+            grid-template-columns: 1fr;
+          }
+
           .table-footer,
           .footer {
             flex-direction: column;
             align-items: flex-start;
           }
-
-          .panel-grid {
-            grid-template-columns: 1fr;
-          }
-
-          .stack-row,
-          .architect-row,
-          .decade-ranking-item {
-            grid-template-columns: 120px 1fr 44px;
-          }
         }
 
         @media (max-width: 560px) {
           .chart-with-axis {
-            grid-template-columns: 34px 1fr;
+            grid-template-columns: 36px 1fr;
           }
 
-          .architect-row,
-          .stack-row,
-          .decade-architect-row,
-          .decade-ranking-item {
-            grid-template-columns: 1fr;
+          .site-title {
+            font-size: 2.6rem;
           }
 
-          .architect-name,
-          .decade-ranking-name {
-            text-align: left;
+          .masthead-dek {
+            font-size: 16px;
           }
         }
       `}</style>
 
       <div className="app-shell">
-        <div className="scanlines" />
         <div className="container">
-          <header className="header">
-            <div className="title-row">
-              <span className="pulse-dot" />
-              <div className="site-title">
+          <header className="masthead">
+            <div>
+              <h1 className="site-title">
                 NYC <span className="accent">Skyscrapers</span> Index
+              </h1>
+              <div className="masthead-dek">
+    
               </div>
             </div>
 
@@ -1536,24 +1573,22 @@ function App() {
                 className={`nav-link ${activeSection === "timeline" ? "active" : ""}`}
                 onClick={() => scrollToSection(timelineRef)}
               >
-                Timeline
+                How the Skyline Grew
               </button>
               <button
                 className={`nav-link ${activeSection === "architects" ? "active" : ""}`}
                 onClick={() => scrollToSection(architectsRef)}
               >
-                Architects
+                Who Shaped It
               </button>
               <button
                 className={`nav-link ${activeSection === "explorer" ? "active" : ""}`}
                 onClick={() => scrollToSection(explorerRef)}
               >
-                Explorer
+                Building Index
               </button>
             </nav>
           </header>
-
-          <div className="header-line" />
 
           {loading ? (
             <div className="status-panel">Loading skyline registry</div>
@@ -1562,14 +1597,16 @@ function App() {
           ) : (
             <>
               <section className="section" ref={timelineRef}>
-                <div className="section-head">
-                  <div className="section-title">Construction Timeline</div>
-                  <div className="section-description">
-                    Buildings completed each decade.
+                <div className="section-header">
+                  <div>
+                    <h2 className="section-title">How the Skyline Grew</h2>
                   </div>
                 </div>
 
-                <div className="panel">
+                <div className="editorial-figure">
+                  <h3 className="figure-title">Buildings Completed Each Decade</h3>
+
+                  <div className="graphic-wrap">
                     <div className="legend">
                       {Object.entries(USE_COLORS).map(([key, color]) => (
                         <div key={key} className="legend-item">
@@ -1579,55 +1616,57 @@ function App() {
                       ))}
                     </div>
 
-                  <div className="chart-with-axis">
-                    <div className="y-axis">
-                      {timelineTicks.map((tick) => (
-                        <div
-                          key={tick}
-                          className="tick-label"
-                          style={{ bottom: `${(tick / timelineMax) * 100}%` }}
-                        >
-                          {tick}
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="chart-area">
-                      {timelineData.map((bucket) => (
-                        <div
-                          key={bucket.decade}
-                          className="timeline-column"
-                          onMouseEnter={() => setHoveredDecade(bucket.decade)}
-                          onMouseLeave={() => setHoveredDecade("")}
-                        >
-                          {hoveredDecade === bucket.decade && bucket.total > 0 ? (
-                            <div className="timeline-total">{bucket.total}</div>
-                          ) : null}
-
-                          <div className="timeline-stack">
-                            {["Other", "Residential", "Office"].map((key) => (
-                              <div
-                                key={key}
-                                className="timeline-segment"
-                                style={{
-                                  height: `${(bucket.uses[key] / timelineMax) * 100}%`,
-                                  background: USE_COLORS[key],
-                                  opacity: bucket.total ? 1 : 0.2,
-                                }}
-                              />
-                            ))}
+                    <div className="chart-with-axis">
+                      <div className="y-axis">
+                        {timelineTicks.map((tick) => (
+                          <div
+                            key={tick}
+                            className="tick-label"
+                            style={{ bottom: `${(tick / timelineMax) * 100}%` }}
+                          >
+                            {tick}
                           </div>
+                        ))}
+                      </div>
 
-                          <div className="decade-label">{bucket.decade}</div>
-                        </div>
-                      ))}
+                      <div className="chart-area">
+                        {timelineData.map((bucket) => (
+                          <div
+                            key={bucket.decade}
+                            className="timeline-column"
+                            onMouseEnter={() => setHoveredDecade(bucket.decade)}
+                            onMouseLeave={() => setHoveredDecade("")}
+                          >
+                            {hoveredDecade === bucket.decade && bucket.total > 0 ? (
+                              <div className="timeline-total">{bucket.total}</div>
+                            ) : null}
+
+                            <div className="timeline-stack">
+                              {["Other", "Residential", "Office"].map((key) => (
+                                <div
+                                  key={key}
+                                  className="timeline-segment"
+                                  style={{
+                                    height: `${(bucket.uses[key] / timelineMax) * 100}%`,
+                                    background: USE_COLORS[key],
+                                    opacity: bucket.total ? 1 : 0.24,
+                                  }}
+                                />
+                              ))}
+                            </div>
+
+                            <div className="decade-label">{bucket.decade}</div>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 </div>
 
-                <div className="panel-grid" style={{ marginTop: 14 }}>
-                  <div className="panel">
-                    <div className="panel-note">Floor distribution by decade.</div>
+                <div className="distribution-figure">
+                  <h3 className="substory-title">Floor Distribution by Decade</h3>
+
+                  <div className="graphic-wrap">
                     <div className="legend">
                       {FLOOR_TIERS.map((tier) => (
                         <div key={tier.key} className="legend-item">
@@ -1637,11 +1676,27 @@ function App() {
                       ))}
                     </div>
 
-                    <div className="stack-list">
+                    <div className="distribution-axis">
+                      <div className="distribution-axis-spacer" />
+                      <div className="distribution-axis-track">
+                        {[0, 25, 50, 75, 100].map((tick) => (
+                          <div
+                            key={tick}
+                            className="distribution-axis-tick"
+                            style={{ left: `${tick}%` }}
+                          >
+                            {tick}%
+                          </div>
+                        ))}
+                      </div>
+                      <div className="distribution-axis-spacer" />
+                    </div>
+
+                    <div className="distribution-list">
                       {timelineData.map((bucket) => {
                         const total = bucket.total || 1;
                         return (
-                          <div key={bucket.decade} className="stack-row">
+                          <div key={bucket.decade} className="distribution-row">
                             <div className="use-label">{bucket.decade}</div>
                             <div className="composition-bar">
                               {bucket.floorTiers.map((tier) => (
@@ -1651,8 +1706,9 @@ function App() {
                                   style={{
                                     width: `${(tier.count / total) * 100}%`,
                                     background: tier.color,
+                                    opacity: bucket.total ? 1 : 0.22,
                                   }}
-                                  title={`${bucket.decade} · ${tier.label}: ${tier.count} buildings`}
+                                  title={`${bucket.decade} · ${tier.label}: ${tier.count} buildings (${formatNumber((tier.count / total) * 100, 1)}%)`}
                                   onMouseEnter={() =>
                                     setHoveredFloorSegment({
                                       decade: bucket.decade,
@@ -1678,101 +1734,41 @@ function App() {
                       })}
                     </div>
                   </div>
-
-                  <div className="panel">
-                    <div className="panel-note">Average floors per decade.</div>
-                    <div className="chart-with-axis">
-                      <div className="y-axis">
-                        {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
-                          const tick = Math.round(avgFloorsMax * ratio);
-                          return (
-                            <div
-                              key={tick}
-                              className="tick-label"
-                              style={{ bottom: `${(tick / avgFloorsMax) * 100}%` }}
-                            >
-                              {tick}
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      <div className="line-chart">
-                        {hoveredAvgDecade ? (
-                          <div className="line-tooltip">
-                            {hoveredAvgDecade}: {formatNumber(
-                              avgFloorsByDecade.find((item) => item.decade === hoveredAvgDecade)?.avgFloors ?? 0,
-                              1,
-                            )} floors
-                          </div>
-                        ) : null}
-                        <div className="line-plot">
-                          <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                            <polyline
-                              fill="none"
-                              stroke={COLORS.primary}
-                              strokeWidth="1.6"
-                              strokeLinejoin="round"
-                              strokeLinecap="round"
-                              points={avgFloorsPoints}
-                            />
-                          </svg>
-                          {avgFloorsDots.map((item) => (
-                            <div
-                              key={item.decade}
-                              className="line-dot"
-                              style={{
-                                left: `${item.x}%`,
-                                top: `${item.y}%`,
-                                background: hoveredAvgDecade === item.decade ? COLORS.secondary : COLORS.primary,
-                              }}
-                              onMouseEnter={() => setHoveredAvgDecade(item.decade)}
-                              onMouseLeave={() => setHoveredAvgDecade("")}
-                            />
-                          ))}
-                        </div>
-                        {avgFloorsAxisDecades.map((item) => (
-                          <div
-                            key={item.label}
-                            className="line-axis-label"
-                            style={{ left: `${item.left}%` }}
-                          >
-                            {item.label}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
                 </div>
-
-                <div className="section-divider" />
               </section>
 
               <section className="section" ref={architectsRef}>
-                <div className="section-head">
-                  <div className="section-title">Architect Analysis</div>
-                  <div className="section-description">
-                    Explore architect activity across decades and compare who led each period.
+                <div className="section-header">
+                  <div>
+                    <h2 className="section-title">Who Shaped It</h2>
                   </div>
                 </div>
 
-                <div className="panel-grid" style={{ marginBottom: 14 }}>
-                  <div className="panel">
+                <div className="section-split" style={{ marginBottom: 30 }}>
+                  <div className="substory">
+                    <h3 className="substory-title">List of Architects</h3>
+
                     <div className="architect-tools">
                       <input
                         className="search-input"
                         type="text"
-                        placeholder="search architects..."
+                        placeholder="Search architects"
                         value={architectSearch}
                         onChange={(event) => setArchitectSearch(event.target.value)}
                       />
                       <div className="panel-note">
-                        Showing {formatNumber(architectStatsFiltered.length)} architects, with roughly the top ten visible before scrolling.
+                        {formatNumber(architectStatsFiltered.length)} architects shown with number of buildings designed.
                       </div>
                     </div>
 
-                    <div className="bar-list">
-                      {architectStatsFiltered.map((item) => {
+                    <div
+                      className="bar-list"
+                      onScroll={(event) => {
+                        setArchitectScrollTop(event.currentTarget.scrollTop);
+                      }}
+                    >
+                      <div className="architect-spacer" style={{ height: architectListWindow.topSpacer }} />
+                      {architectListWindow.items.map((item) => {
                         const selected = selectedArchitect === item.architect;
                         const dimmed = Boolean(selectedArchitect) && !selected;
                         return (
@@ -1793,15 +1789,16 @@ function App() {
                           </div>
                         );
                       })}
+                      <div className="architect-spacer" style={{ height: architectListWindow.bottomSpacer }} />
                     </div>
                   </div>
 
-                  <div className="panel">
-                    {selectedArchitect ? (
-                      <>
-                        <div className="panel-note">
-                          Decade-by-decade output for {selectedArchitect}.
-                        </div>
+                  <div className="substory output-panel">
+                    <h3 className="substory-title">Output</h3>
+
+                    <div className="output-body">
+                      {selectedArchitect ? (
+                        <>
                         <div className="legend">
                           {Object.entries(USE_COLORS).map(([key, color]) => (
                             <div key={key} className="legend-item">
@@ -1835,11 +1832,7 @@ function App() {
                                       style={{
                                         height: `${((bucket.uses?.[key] || 0) / selectedArchitectTimelineMax) * 100}%`,
                                         background: USE_COLORS[key],
-                                        boxShadow:
-                                          bucket.count && key === "Office"
-                                            ? `0 0 12px ${COLORS.accentGlow}`
-                                            : "none",
-                                        opacity: bucket.count ? 1 : 0.2,
+                                        opacity: bucket.count ? 1 : 0.24,
                                       }}
                                     />
                                   ))}
@@ -1847,156 +1840,101 @@ function App() {
                                 <div className="timeline-total" style={{ opacity: bucket.count ? 1 : 0 }}>
                                   {bucket.count}
                                 </div>
-                                <div className="decade-label">{bucket.decade}</div>
+                                <div className="decade-label">
+                                  {bucket.decade === "Pre-1900" ? (
+                                    <>
+                                      Pre-
+                                      <br />
+                                      1900
+                                    </>
+                                  ) : (
+                                    bucket.decade
+                                  )}
+                                </div>
                               </div>
                             ))}
                           </div>
                         </div>
-                      </>
+                        </>
+                      ) : (
+                        <div className="empty-chart">
+                          Select an architect from the list
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="substory">
+                  <h3 className="substory-title">Most Active Architects in a Chosen Decade</h3>
+
+                  <div className="segmented-control" style={{ marginBottom: 18 }}>
+                    {DECADES.map((decade) => (
+                      <button
+                        key={decade}
+                        className={selectedDecade === decade ? "active" : ""}
+                        onClick={() =>
+                          startTransition(() => {
+                            setSelectedDecade(decade);
+                          })
+                        }
+                      >
+                        {decade}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="mini-grid">
+                    <div className="mini-stat">
+                      <div className="mini-stat-label">Unique architects</div>
+                      <div className="mini-stat-value">{formatNumber(decadeArchitectDetail.uniqueArchitects)}</div>
+                    </div>
+                  </div>
+
+                  <div className="decade-rankings">
+                    {decadeArchitectDetail.ranked.length ? (
+                      decadeArchitectDetail.ranked.slice(0, 12).map((item) => {
+                        const selected = selectedArchitect === item.architect;
+                        const dimmed = Boolean(selectedArchitect) && !selected;
+                        return (
+                          <div
+                            key={`${decadeArchitectDetail.decade}-${item.architect}`}
+                            className={`decade-ranking-item ${selected ? "selected" : ""} ${dimmed ? "dim" : ""}`}
+                          >
+                            <div className="decade-ranking-name" onClick={() => toggleArchitect(item.architect)}>
+                              {item.architect}
+                            </div>
+                            <div className="decade-ranking-track" onClick={() => toggleArchitect(item.architect)}>
+                              <div
+                                className="decade-ranking-fill"
+                                style={{ width: `${(item.count / decadeArchitectDetail.maxCount) * 100}%` }}
+                              />
+                            </div>
+                            <div className="decade-ranking-value">{item.count}</div>
+                          </div>
+                        );
+                      })
                     ) : (
-                      <div className="empty-chart">
-                        Select an architect from the searchable list to generate a decadal distribution chart
-                      </div>
+                      <div className="empty-chart">No architect data for this decade</div>
                     )}
                   </div>
                 </div>
-
-                <div className="panel-grid">
-                  <div className="panel">
-                    <div className="panel-note">
-                      Select a decade to generate the active architect list for that period.
-                    </div>
-                    <div className="decade-selector">
-                      {DECADES.map((decade) => (
-                        <button
-                          key={decade}
-                          className={`chip ${selectedDecade === decade ? "active" : ""}`}
-                          onClick={() => setSelectedDecade(decade)}
-                        >
-                          {decade}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="decade-card">
-                      <div className="decade-summary">
-                        <div className="mini-stat">
-                          <div className="mini-stat-label">Unique architects</div>
-                          <div className="mini-stat-value">{formatNumber(decadeArchitectDetail.uniqueArchitects)}</div>
-                        </div>
-                        <div className="mini-stat">
-                          <div className="mini-stat-label">Attributed buildings</div>
-                          <div className="mini-stat-value">{formatNumber(decadeArchitectDetail.totalAttributed)}</div>
-                        </div>
-                      </div>
-
-                      <div className="decade-architect-list">
-                        {decadeArchitectDetail.ranked.length ? (
-                          decadeArchitectDetail.ranked.slice(0, 12).map((item) => {
-                            const selected = selectedArchitect === item.architect;
-                            const dimmed = Boolean(selectedArchitect) && !selected;
-                            return (
-                              <div
-                                key={`${decadeArchitectDetail.decade}-${item.architect}`}
-                                className={`decade-ranking-item ${selected ? "selected" : ""} ${dimmed ? "dim" : ""}`}
-                              >
-                                <div
-                                  className="decade-ranking-name"
-                                  onClick={() => toggleArchitect(item.architect)}
-                                >
-                                  {item.architect}
-                                </div>
-                                <div
-                                  className="decade-ranking-track"
-                                  onClick={() => toggleArchitect(item.architect)}
-                                >
-                                  <div
-                                    className="decade-ranking-fill"
-                                    style={{ width: `${(item.count / decadeArchitectDetail.maxCount) * 100}%` }}
-                                  />
-                                </div>
-                                <div className="decade-ranking-value">
-                                  {item.count} / {decadeArchitectDetail.totalAttributed}
-                                </div>
-                              </div>
-                            );
-                          })
-                        ) : (
-                          <div className="empty-chart">No architect data for this decade</div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="panel">
-                    <div className="panel-note">
-                      Leading architects by decade.
-                    </div>
-                    <div className="decade-table">
-                      <div className="decade-table-head">
-                        <div>Decade</div>
-                        <div>Winner</div>
-                        <div>Count</div>
-                        <div>Share</div>
-                        <div>Runner-up</div>
-                      </div>
-                      {architectTimelineSeries.bars.map((bucket) => {
-                        const items = rows.filter((row) => row.decade === bucket.decade && row.architect);
-                        const counts = items.reduce((acc, row) => {
-                          acc.set(row.architect, (acc.get(row.architect) || 0) + 1);
-                          return acc;
-                        }, new Map());
-
-                        const ranked = [...counts.entries()]
-                          .map(([architect, count]) => ({ architect, count }))
-                          .sort((a, b) => b.count - a.count);
-
-                        const winner = ranked[0];
-                        const runnerUp = ranked[1];
-                        const share = winner && items.length ? (winner.count / items.length) * 100 : 0;
-
-                        return (
-                          <div key={bucket.decade} className="decade-table-row">
-                            <div className="decade-table-decade">{bucket.decade}</div>
-                            <div
-                              className={`decade-table-name ${selectedArchitect === winner?.architect ? "selected" : ""}`}
-                              onClick={() => winner?.architect && toggleArchitect(winner.architect)}
-                            >
-                              {winner?.architect || "—"}
-                            </div>
-                            <div className="decade-table-value">{winner?.count ?? "—"}</div>
-                            <div className="decade-table-share">
-                              {winner ? `${formatNumber(share, 1)}%` : "—"}
-                            </div>
-                            <div
-                              className={`decade-table-name ${selectedArchitect === runnerUp?.architect ? "selected" : ""}`}
-                              onClick={() => runnerUp?.architect && toggleArchitect(runnerUp.architect)}
-                            >
-                              {runnerUp?.architect || "—"}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="section-divider" />
               </section>
 
               <section className="section" ref={explorerRef}>
-                <div className="section-head">
-                  <div className="section-title">Building Explorer</div>
-                  <div className="section-description">
-                    Search, filter, sort, and page through the full filtered building set.
+                <div className="section-header">
+                  <div>
+                    <h2 className="section-title">Building Index</h2>
                   </div>
                 </div>
 
-                <div className="panel">
-                  <div style={{ display: "grid", gap: 12, marginBottom: 14 }}>
+                <div className="registry-shell">
+                  <div className="registry-tools">
+                    <div className="registry-meta">Skyscraper Registry / Search + Filter</div>
                     <input
                       className="search-input"
                       type="text"
-                      placeholder="search buildings, addresses, architects..."
+                      placeholder="Search buildings, addresses, architects"
                       value={searchQuery}
                       onChange={(event) => setSearchQuery(event.target.value)}
                     />
@@ -2005,7 +1943,7 @@ function App() {
                       {ERA_FILTERS.map((option) => (
                         <button
                           key={option}
-                          className={`chip ${eraFilter === option ? "active" : ""}`}
+                          className={`filter-chip ${eraFilter === option ? "active" : ""}`}
                           onClick={() => setEraFilter(option)}
                         >
                           {option}
@@ -2017,7 +1955,7 @@ function App() {
                       {USE_FILTERS.map((option) => (
                         <button
                           key={option}
-                          className={`chip ${useFilter === option ? "active" : ""}`}
+                          className={`filter-chip ${useFilter === option ? "active" : ""}`}
                           onClick={() => setUseFilter(option)}
                         >
                           {option}
@@ -2030,9 +1968,7 @@ function App() {
                     <div className="banner">
                       filtered:
                       <strong>{selectedArchitect}</strong>
-                      <button className="clear-link" onClick={() => setSelectedArchitect("")}>
-                        clear
-                      </button>
+                      <button onClick={() => setSelectedArchitect("")}>clear</button>
                     </div>
                   ) : null}
 
@@ -2090,7 +2026,7 @@ function App() {
                                 className="use-tag"
                                 style={{
                                   color: USE_COLORS[row.primaryUse],
-                                  background: `${USE_COLORS[row.primaryUse]}1A`,
+                                  background: `${USE_COLORS[row.primaryUse]}1F`,
                                 }}
                               >
                                 {row.primaryUse}
@@ -2150,10 +2086,16 @@ function App() {
 
               <footer className="footer">
                 <div>
-                  source: <a href="https://skyscraperpage.com/" target="_blank" rel="noreferrer">skyscraperpage</a>
+                  source:{" "}
+                  <a href="https://skyscraperpage.com/" target="_blank" rel="noreferrer">
+                    skyscraperpage
+                  </a>
                 </div>
                 <div>
-                  built by <a href="https://frsantos.com/" target="_blank" rel="noreferrer">Ryan Santos</a>
+                  built by{" "}
+                  <a href="https://frsantos.com/" target="_blank" rel="noreferrer">
+                    Ryan Santos
+                  </a>
                 </div>
               </footer>
             </>
